@@ -70,7 +70,8 @@ class BinancePumpAndDumpAlerter:
             if top_report_nearest_hour:
                 self.top_report_intervals[interval]["start"] = nearest_hour
             else:
-                self.top_report_intervals[interval]["start"] = self.initial_time
+                # Start immediately for testing, but add the interval so first report is after interval time
+                self.top_report_intervals[interval]["start"] = self.initial_time - ConversionUtils.duration_to_seconds(interval)
 
             self.top_report_intervals[interval][
                 "value"
@@ -84,7 +85,7 @@ class BinancePumpAndDumpAlerter:
 
     @staticmethod
     def create_new_asset(symbol, chart_intervals):
-        asset = {"symbol": symbol, "price": [], "volume": []}
+        asset = {"symbol": symbol, "price": [], "volume": [], "initial_price": None}
 
         for interval in chart_intervals:
             asset[interval] = {}
@@ -175,7 +176,12 @@ class BinancePumpAndDumpAlerter:
     ):
         for asset in monitored_assets:
             exchange_asset = self.extract_ticker_data(asset["symbol"], exchange_assets)
-            asset["price"].append(float(exchange_asset["price"]))
+            current_price = float(exchange_asset["price"])
+            asset["price"].append(current_price)
+
+            # Set initial price if not set
+            if asset["initial_price"] is None:
+                asset["initial_price"] = current_price
 
             self.calculate_asset_change(
                 asset,
@@ -197,34 +203,21 @@ class BinancePumpAndDumpAlerter:
         chart_intervals,
         extract_interval,
     ):
-        asset_length = len(asset["price"])
+        # Calculate change from initial price for all intervals
+        if asset["initial_price"] is None or asset["initial_price"] == 0:
+            change = 0
+        else:
+            current_price = asset["price"][-1]
+            change = (current_price - asset["initial_price"]) / asset["initial_price"]
 
+        self.logger.debug(
+            "Calculated asset: %s with change from initial price: %s",
+            asset["symbol"],
+            change,
+        )
+
+        # Store the same change for all intervals (intervals are used for threshold grouping)
         for interval in chart_intervals:
-
-            data_points = chart_intervals[interval]["value"] // extract_interval
-
-            # If data is not available yet after restart for interval, stop here.
-            if data_points >= asset_length:
-                self.logger.debug(
-                    "Not enough datapoints (%s/%s) for interval: %s",
-                    asset_length,
-                    data_points,
-                    interval,
-                )
-                continue
-            # Gets change in % from last alert trigger.
-            price_delta = asset["price"][-1] - asset["price"][-1 - data_points]
-            if asset["price"][-1] == 0:
-                change = 0
-            else:
-                change = price_delta / asset["price"][-1]
-            self.logger.debug(
-                "Calculated asset: %s for interval: %s with change: %s",
-                asset["symbol"],
-                interval,
-                change,
-            )
-
             # Set last change for next interval iteration
             asset[interval]["change_last"] = asset[interval]["change_current"]
 
@@ -319,7 +312,7 @@ class BinancePumpAndDumpAlerter:
                 + top_report_intervals[interval]["value"]
                 + 1
             ):
-            
+
                 # Update time for new trigger, rounded down to nearest interval. Avoid delay over time.
                 top_report_intervals[interval]["start"] = current_time - (current_time % ConversionUtils.duration_to_seconds(interval))
 

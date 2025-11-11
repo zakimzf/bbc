@@ -2,3 +2,37 @@ colorlog
 requests
 pyyaml
 python-telegram-bot
+TA-Lib
+pandas
+numpy
+matplotlib
+plotly
+python-binance
+pillow
+pytz
+aiohttp
+<environment_details>
+# Cursor Visible Files
+binance-alerts/reporter/ReportGenerator.py
+
+# Cursor Open Tabs
+binance-alerts/config.yml
+binance-alerts/alerter/BinancePumpAndDumpAlerter.py
+binance-alerts/reporter/ReportGenerator.py
+
+# Current Time
+11/10/2025, 6:28:13 PM (Europe/London, UTC+0:00)
+
+# Context Window Usage
+175,153 / 256K tokens used (68%)
+
+# Current Mode
+ACT MODE
+</task_progress>
+- [x] Add TA-Lib and chart dependencies to requirements.txt
+- [ ] Create TA analysis module with indicator calculations
+- [ ] Add historical data fetching from Binance
+- [ ] Implement chart generation with matplotlib
+- [ ] Add command handling to Telegram bot
+- [ ] Integrate /TA command with main application
+</task_progress>

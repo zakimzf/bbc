@@ -2,10 +2,12 @@ import logging
 import asyncio
 
 from concurrent.futures import ThreadPoolExecutor
-from telegram import Bot
+from telegram import Bot, Update
 from telegram.constants import ParseMode
 from telegram.error import RetryAfter
+from telegram.ext import Application, CommandHandler, ContextTypes
 from time import sleep
+from utils.TechnicalAnalysis import TechnicalAnalysis
 
 
 class TelegramSender:
@@ -28,6 +30,7 @@ class TelegramSender:
         self.news_emoji = news_emoji
 
         self.bot = Bot(self.token)
+        self.ta_analyzer = TechnicalAnalysis()
 
         self.logger = logging.getLogger("telegram-sender")
 
@@ -69,3 +72,64 @@ class TelegramSender:
         if args is not None:
             message = message.format(args)
         await self.send_message(self.news_emoji + " " + message, is_alert_chat)
+
+    async def send_photo(self, photo_path, caption=None, is_alert_chat=False):
+        """Send photo with optional caption"""
+        chat_id = self.chat_id if not is_alert_chat else self.alert_chat_id
+
+        try:
+            with open(photo_path, 'rb') as photo:
+                await self.bot.send_photo(
+                    chat_id=chat_id,
+                    photo=photo,
+                    caption=caption,
+                    parse_mode=ParseMode.MARKDOWN if caption else None
+                )
+        except Exception as e:
+            self.logger.error(f"Error sending photo: {e}")
+
+    async def handle_ta_command(self, update: Update, context: ContextTypes.DEFAULT_TYPE):
+        """Handle /TA command"""
+        try:
+            # Check if user is authorized
+            if update.effective_chat.id not in [self.chat_id, self.alert_chat_id]:
+                return
+
+            # Get asset symbol from command
+            if not context.args or len(context.args) != 1:
+                await update.message.reply_text("Usage: /TA <ASSET_SYMBOL>\nExample: /TA BTCUSDT")
+                return
+
+            symbol = context.args[0].upper()
+
+            # Send processing message
+            await update.message.reply_text(f"🔍 Analyzing {symbol}...")
+
+            # Perform technical analysis
+            chart_path, analysis = self.ta_analyzer.analyze_asset(symbol)
+
+            if chart_path and analysis:
+                # Send analysis text
+                await update.message.reply_text(analysis)
+
+                # Send chart
+                await self.send_photo(chart_path, f"📈 {symbol} Technical Chart")
+            else:
+                await update.message.reply_text(f"❌ Failed to analyze {symbol}. {analysis}")
+
+        except Exception as e:
+            self.logger.error(f"Error handling TA command: {e}")
+            await update.message.reply_text("❌ Error processing TA command")
+
+    def create_application(self):
+        """Create telegram application with command handlers"""
+        from telegram.ext import Application
+
+        # Create application using builder pattern
+        application = Application.builder().token(self.token).build()
+
+        # Add command handlers
+        application.add_handler(CommandHandler("ta", self.handle_ta_command))
+        application.add_handler(CommandHandler("TA", self.handle_ta_command))
+
+        return application

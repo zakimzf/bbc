@@ -66,73 +66,55 @@ Open in [Binance Spot](https://www.binance.com/en/trade/{1})\
         current_time,
         dump_enabled=True,
     ):
-        change_biggest_delta = 0
-        no_of_alerts = 0
-        message = ""
+        # Since all intervals now have the same change value (from initial price),
+        # we check if the absolute change is >= 1% for individual alerts
+        change = asset[list(chart_intervals.keys())[0]]["change_current"]  # Get change from any interval
 
-        for interval in chart_intervals:
-
-            change = asset[interval]["change_current"]
-
-            # Skip report if no outlier
-            if abs(change) < outlier_intervals[interval]:
-                self.logger.debug(
-                    "Change for asset: %s for interval: %s is to low: %s. Skipping report creation.",
-                    asset["symbol"],
-                    interval,
-                    change,
-                )
-                continue
-
-            # Remember biggest change of all intervals, to skip later notification
-            change_last = asset[interval]["change_last"]
-            change_delta = change - change_last
-
-            if abs(change_delta) > abs(change_biggest_delta):
-                change_biggest_delta = change_delta
-
-            # Remember the total number of alerts
-            no_of_alerts += 1
-
-            if change > 0:
-                message += "{0} *{1} Interval* | Change: _{2:.3f}%_\n".format(
-                    self.pump_emoji,
-                    interval,
-                    change * 100,
-                    asset["price"][-1],
-                )
-
-            if change < 0 and dump_enabled:
-                message += "{0} *{1} Interval* | Change: _{2:.3f}%_\n".format(
-                    self.dump_emoji,
-                    interval,
-                    change * 100,
-                    asset["price"][-1],
-                )
-
-        # Skip alert if change is not big enough to avoid spam
-        if abs(change_biggest_delta) < (self.alert_skip_threshold / 100):
+        # Skip if change is less than 1%
+        if abs(change) < 0.01:
             self.logger.debug(
-                "Change for asset: %s on all intervals is to low: %s. Skipping this alert report.",
+                "Change for asset: %s is below 1%% threshold: %s. Skipping individual alert.",
                 asset["symbol"],
-                change_biggest_delta,
+                change,
             )
             return
 
+        # Check spam prevention using change delta
+        change_last = asset[list(chart_intervals.keys())[0]]["change_last"]
+        change_delta = change - change_last
+
+        # Skip alert if change delta is not big enough to avoid spam
+        if abs(change_delta) < (self.alert_skip_threshold / 100):
+            self.logger.debug(
+                "Change delta for asset: %s is too small: %s. Skipping individual alert.",
+                asset["symbol"],
+                change_delta,
+            )
+            return
+
+        # Determine if it's a pump or dump
+        if change > 0:
+            emoji = self.pump_emoji
+            change_type = "Pump"
+        elif change < 0 and dump_enabled:
+            emoji = self.dump_emoji
+            change_type = "Dump"
+        else:
+            return  # Skip if dumps are disabled and it's not a pump
+
         news_message = """\
-*{0}* | {1} Alert(s) | {2}
+{0} *{1}* | {2} Alert
 
-Price: _{3:.10f}_ | Volume: _{4}_
+Change: _{3:.3f}%_ from initial price
+Price: _{4:.10f}_
 
-{5}
-Open in [Binance Spot](https://www.binance.com/en/trade/{0})\
+Open in [Binance Spot](https://www.binance.com/en/trade/{1})\
             """.format(
+            emoji,
             asset["symbol"],
-            no_of_alerts,
-            datetime.fromtimestamp(current_time).strftime("%Y-%m-%d %H:%M:%S"),
+            change_type,
+            change * 100,
             asset["price"][-1],
-            0,
-            message,
         )
 
         await self.telegram.send_news_message(news_message)
