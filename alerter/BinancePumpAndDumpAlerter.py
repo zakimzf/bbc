@@ -82,6 +82,8 @@ class BinancePumpAndDumpAlerter:
         for asset in assets:
             if asset["symbol"] == symbol:
                 return asset
+        # If symbol not found, this is unexpected - return None but let calling code handle it
+        return None
 
     @staticmethod
     def create_new_asset(symbol, chart_intervals):
@@ -100,7 +102,18 @@ class BinancePumpAndDumpAlerter:
             self.logger.debug(
                 "Retrieving price information from the ticker. ApiUrl: %s.", api_url
             )
-            return requests.get(api_url).json()
+            response = requests.get(api_url)
+            response.raise_for_status()  # Raise exception for bad status codes
+            data = response.json()
+
+            # Ensure we got a list of assets, not a string or error message
+            if not isinstance(data, list):
+                self.logger.error(
+                    "Unexpected API response type: %s. Expected list of assets.", type(data)
+                )
+                raise ValueError(f"Invalid API response format: {type(data)}")
+
+            return data
         except Exception as e:
             self.logger.error(
                 "Issue occurred while getting prices. Error: %s.",
@@ -176,26 +189,36 @@ class BinancePumpAndDumpAlerter:
     ):
         for asset in monitored_assets:
             exchange_asset = self.extract_ticker_data(asset["symbol"], exchange_assets)
-            current_price = float(exchange_asset["price"])
-            asset["price"].append(current_price)
 
-            # Set initial price if not set
-            if asset["initial_price"] is None:
-                asset["initial_price"] = current_price
+            # Skip if symbol not found in current API response
+            if exchange_asset is None:
+                self.logger.warning("Symbol %s not found in current API response, skipping update", asset["symbol"])
+                continue
 
-            self.calculate_asset_change(
-                asset,
-                chart_intervals,
-                extract_interval,
-            )
+            try:
+                current_price = float(exchange_asset["price"])
+                asset["price"].append(current_price)
 
-            await self.report_generator.send_pump_dump_message(
-                asset,
-                chart_intervals,
-                outlier_intervals,
-                current_time,
-                dump_enabled,
-            )
+                # Set initial price if not set
+                if asset["initial_price"] is None:
+                    asset["initial_price"] = current_price
+
+                self.calculate_asset_change(
+                    asset,
+                    chart_intervals,
+                    extract_interval,
+                )
+
+                await self.report_generator.send_pump_dump_message(
+                    asset,
+                    chart_intervals,
+                    outlier_intervals,
+                    current_time,
+                    dump_enabled,
+                )
+            except (KeyError, ValueError, TypeError) as e:
+                self.logger.error("Error processing asset %s: %s", asset["symbol"], e)
+                continue
 
     def calculate_asset_change(
         self,
