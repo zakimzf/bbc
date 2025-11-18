@@ -83,6 +83,9 @@ FROM base as runtime-image
 # Copy Python packages
 COPY --from=python-deps /home/bpauser/.local /home/bpauser/.local
 
+# Set Python path for user-installed packages
+ENV PYTHONPATH=/home/bpauser/.local/lib/python3.9/site-packages:$PYTHONPATH
+
 USER bpauser
 
 COPY --chown=bpauser:bpauser . /binance-pump-alerts/
