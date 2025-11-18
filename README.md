@@ -17,12 +17,29 @@ BPA is a simple application which gets the price data from Binance Spot or Futur
 
 ## Docker Setup
 
-1. Use environment variables in the `docker-compse.yml` file to provide your config.
+1. Use environment variables in the `docker-compose.yml` file to provide your config.
    - See `entrypoint.sh` for environment variable names and the config possibilities.
    - You can also use a `.env` file during development.
    - If changing the config parameters, you have to make sure that search and replace will place the right parameter in the `config.yml`
    - Emojis are more tricky therefore defining it with some tricks e.g. `PUMP_EMOJI="! \"\\\\U0001F4B9\""`
 1. On the command line run `docker-compose up -d --build` to create and run the docker image/container.
+
+### Testing the Docker Build
+
+To test that the Docker image builds correctly and all dependencies are installed:
+
+```bash
+# Build the image
+docker build -t binance-alerts-test .
+
+# Run the test script
+docker run --rm binance-alerts-test python test_docker.py
+
+# Or run the full application (requires environment variables)
+docker run --rm -e TELEGRAM_TOKEN=your_token -e TELEGRAM_CHAT_ID=your_chat_id binance-alerts-test
+```
+
+The test script will verify that all required Python packages (including TA-Lib) are properly installed and the configuration can be loaded.
 
 ## Configuration
 
